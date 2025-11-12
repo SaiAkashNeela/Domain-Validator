@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi import Depends, Header
 
 # Load environment variables from .env file
-load_dotenv(dotenv_path="PSL/.env")
+load_dotenv(dotenv_path=".env")
 
 app = FastAPI()
 
@@ -27,10 +27,10 @@ app.add_middleware(
 )
 
 # Mount static files (for index.html)
-app.mount("/static", StaticFiles(directory="PSL/static"), name="static")
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # Templates for serving HTML
-templates = Jinja2Templates(directory="PSL")
+templates = Jinja2Templates(directory=".")
 
 # API Key authentication dependency
 async def get_api_key(x_api_key: str = Header(...)):
@@ -118,5 +118,5 @@ async def check_domain_existence(domain: str) -> bool:
 if __name__ == "__main__":
     import uvicorn
     # Ensure the static directory exists for index.html
-    os.makedirs("PSL/static", exist_ok=True)
+    os.makedirs("static", exist_ok=True)
     uvicorn.run(app, host="0.0.0.0", port=8000)
