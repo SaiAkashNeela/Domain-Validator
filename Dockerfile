@@ -4,6 +4,9 @@ FROM python:3.9-slim-buster
 # Set the working directory in the container
 WORKDIR /app/PSL
 
+# Ensure the static directory exists
+RUN mkdir -p static
+
 # Copy the requirements file into the container at /app/PSL
 COPY requirements.txt .
 
