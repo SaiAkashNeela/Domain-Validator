@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Domain Resolver</title>
+    <link rel="icon" href="data:,"> <!-- To prevent favicon requests -->
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 2em;
+            background-color: #f4f7f6;
+            color: #333;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 800px;
+            margin: 2em auto;
+            padding: 30px;
+            background-color: #fff;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            color: #0056b3;
+            text-align: center;
+            margin-bottom: 1em;
+        }
+        p {
+            text-align: center;
+            margin-bottom: 1.5em;
+            color: #555;
+        }
+        .input-group {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 2em;
+        }
+        input[type="text"] {
+            flex-grow: 1;
+            max-width: 400px;
+            padding: 12px 15px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 16px;
+            margin-right: 10px;
+            box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.05);
+        }
+        button {
+            padding: 12px 25px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s ease;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        #result {
+            margin-top: 30px;
+            border-top: 1px solid #eee;
+            padding-top: 20px;
+            text-align: left;
+        }
+        #result p {
+            text-align: left;
+            margin-bottom: 10px;
+            font-size: 1.1em;
+            color: #333;
+        }
+        #result strong {
+            color: #0056b3;
+            min-width: 150px;
+            display: inline-block;
+        }
+        pre {
+            background-color: #e9ecef;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        .error {
+            color: #dc3545;
+            font-weight: bold;
+            text-align: center;
+            margin-top: 15px;
+        }
+        .exists-true {
+            color: #28a745;
+            font-weight: bold;
+        }
+        .exists-false {
+            color: #dc3545;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Domain Resolver</h1>
+        <p>Enter a domain or subdomain to get its registrable domain, admin email, and existence status.</p>
+
+        <div class="input-group">
+            <input type="text" id="domainInput" placeholder="e.g., sub.foo.example.co.uk">
+            <button onclick="resolveDomain()">Resolve</button>
+        </div>
+
+        <div id="result">
+            <p><strong>Input:</strong> <span id="inputDisplay"></span></p>
+            <p><strong>Registrable Domain:</strong> <span id="registrableDisplay"></span></p>
+            <p><strong>Admin Email:</strong> <span id="emailDisplay"></span></p>
+            <p><strong>Exists:</strong> <span id="existsDisplay"></span></p>
+            <p class="error" id="errorDisplay"></p>
+        </div>
+
+        <div class="api-info">
+            <h2>API Instructions</h2>
+            <p>For programmatic access, use the following REST API endpoint:</p>
+            <pre><code>GET /proxy/resolve?host=your.domain.com</code></pre>
+            <p><strong>Example Request:</strong></p>
+            <pre><code>GET /proxy/resolve?host=sub.foo.example.co.uk</code></pre>
+            <p>The UI now uses a proxy endpoint (<code>/proxy/resolve</code>) to securely access the API without exposing the API key in the frontend. Direct API calls to <code>/api/resolve</code> still require the <code>X-API-Key</code> header.</p>
+            <p><strong>Example JSON Response (from <code>/proxy/resolve</code>):</strong></p>
+            <pre><code>{
+  "input": "sub.foo.example.co.uk",
+  "registrable": "example.co.uk",
+  "email": "admin@example.co.uk",
+  "exists": true
+}</code></pre>
+            <p><strong>Possible values for "exists" field:</strong></p>
+            <ul>
+                <li><code>true</code>: The registrable domain exists (DNS records found).</li>
+                <li><code>false</code>: The registrable domain does not exist (no DNS records found).</li>
+                <li><code>"INVALID TLD"</code>: The provided host has an unrecognized or invalid Top-Level Domain.</li>
+                <li><code>"INVALID HOSTNAME"</code>: The provided host is not a valid hostname (e.g., no domain part).</li>
+            </ul>
+            <p>The UI processes this JSON response to display the information in the fields above. For "INVALID TLD" or "INVALID HOSTNAME" errors, the "Registrable Domain" and "Admin Email" fields will show "N/A".</p>
+        </div>
+    </div>
+
+    <script>
+        async function resolveDomain() {
+            const domainInput = document.getElementById('domainInput').value;
+            const inputDisplay = document.getElementById('inputDisplay');
+            const registrableDisplay = document.getElementById('registrableDisplay');
+            const emailDisplay = document.getElementById('emailDisplay');
+            const existsDisplay = document.getElementById('existsDisplay');
+            const errorDisplay = document.getElementById('errorDisplay');
+
+            inputDisplay.textContent = '';
+            registrableDisplay.textContent = '';
+            emailDisplay.textContent = '';
+            existsDisplay.textContent = '';
+            existsDisplay.classList.remove('exists-true', 'exists-false');
+            errorDisplay.textContent = '';
+            errorDisplay.classList.remove('error');
+
+            if (!domainInput) {
+                errorDisplay.textContent = 'Please enter a domain.';
+                errorDisplay.classList.add('error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/proxy/resolve?host=${encodeURIComponent(domainInput)}`);
+                const data = await response.json();
+
+                inputDisplay.textContent = data.input || 'N/A';
+                registrableDisplay.textContent = data.registrable || 'N/A';
+                emailDisplay.textContent = data.email || 'N/A';
+                existsDisplay.classList.remove('exists-true', 'exists-false', 'error'); // Clear all status classes
+
+                if (data.exists === "INVALID TLD" || data.exists === "INVALID HOSTNAME") {
+                    existsDisplay.textContent = data.exists;
+                    existsDisplay.classList.add('error');
+                    errorDisplay.textContent = ''; // Clear any general error message
+                } else if (response.ok) {
+                    existsDisplay.textContent = data.exists ? 'Yes' : 'No';
+                    existsDisplay.classList.add(data.exists ? 'exists-true' : 'exists-false');
+                    errorDisplay.textContent = ''; // Clear any general error message
+                } else {
+                    // This block handles HTTP errors where data.exists is not a specific string error
+                    // e.g., 500 Internal Server Error, or other unhandled 4xx errors
+                    existsDisplay.textContent = 'N/A';
+                    errorDisplay.textContent = `Error: ${data.detail || 'An unknown error occurred.'}`;
+                    errorDisplay.classList.add('error');
+                }
+            } catch (e) {
+                inputDisplay.textContent = 'N/A';
+                registrableDisplay.textContent = 'N/A';
+                emailDisplay.textContent = 'N/A';
+                existsDisplay.textContent = 'N/A';
+                existsDisplay.classList.remove('exists-true', 'exists-false', 'error');
+                errorDisplay.textContent = `Network error: Could not connect to the server.`;
+                errorDisplay.classList.add('error');
+            }
+        }
+    </script>
+</body>
+</html>
